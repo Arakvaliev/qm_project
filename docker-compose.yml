@@ -1,0 +1,37 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: sportshop_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sportshop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sportshop_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-sportshop_db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"   # только локально, не публичный порт
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sportshop} -d ${POSTGRES_DB:-sportshop_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: sportshop_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://sportshop:sportshop_pass@db:5432/sportshop_db}
+    ports:
+      - "127.0.0.1:8000:8000"   # только локально
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
