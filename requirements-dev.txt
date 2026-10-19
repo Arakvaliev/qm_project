@@ -1,0 +1,9 @@
+ruff
+mypy
+bandit[toml]
+radon
+pytest
+pytest-cov
+httpx
+pre-commit
+types-requests

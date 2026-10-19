@@ -14,3 +14,4 @@ env/
 .DS_Store
 .mypy_cache
 pytest.ini
+.ruff_cache
