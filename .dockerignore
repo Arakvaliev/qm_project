@@ -12,5 +12,6 @@ tests
 img
 htmlcov
 .mypy_cache
+.pytest_cache
 .coverage
 pytest.ini
