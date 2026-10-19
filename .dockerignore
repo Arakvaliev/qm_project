@@ -9,3 +9,8 @@ venv
 .pytest_cache
 tests
 *.md
+img
+htmlcov
+.mypy_cache
+.coverage
+pytest.ini
