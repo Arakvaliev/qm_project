@@ -1,71 +1,87 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_admin
-from app.models import Category, Product
+from app.exceptions import DomainError
+from app.models import Product
+from app.repositories.category import CategoryRepository
+from app.repositories.product import ProductRepository
+from app.routers._errors import to_http
 from app.schemas import ProductCreate, ProductOut, ProductUpdate
+from app.services.product import ProductService
 
 router = APIRouter(prefix="/products", tags=["products"])
 
 
+def get_product_service(db: Annotated[Session, Depends(get_db)]) -> ProductService:
+    return ProductService(ProductRepository(db), CategoryRepository(db))
+
+
 @router.get("", response_model=list[ProductOut])
 def list_products(
-    db: Session = Depends(get_db),
+    service: Annotated[ProductService, Depends(get_product_service)],
     category_id: int | None = Query(default=None),
     search: str | None = Query(default=None),
-):
-    q = db.query(Product)
-    if category_id is not None:
-        q = q.filter(Product.category_id == category_id)
-    if search:
-        q = q.filter(Product.name.ilike(f"%{search}%"))
-    return q.order_by(Product.id).all()
+) -> list[Product]:
+    return service.list(category_id=category_id, search=search)
 
 
 @router.get("/{product_id}", response_model=ProductOut)
-def get_product(product_id: int, db: Session = Depends(get_db)):
-    product = db.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    return product
+def get_product(
+    product_id: int,
+    service: Annotated[ProductService, Depends(get_product_service)],
+) -> Product:
+    try:
+        return service.get(product_id)
+    except DomainError as exc:
+        raise to_http(exc) from exc
 
 
-@router.post("", response_model=ProductOut, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(get_current_admin)])
-def create_product(payload: ProductCreate, db: Session = Depends(get_db)):
-    if payload.category_id is not None and not db.get(Category, payload.category_id):
-        raise HTTPException(status_code=400, detail="Category not found")
-    product = Product(**payload.model_dump())
-    db.add(product)
-    db.commit()
-    db.refresh(product)
-    return product
+@router.post(
+    "",
+    response_model=ProductOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(get_current_admin)],
+)
+def create_product(
+    payload: ProductCreate,
+    service: Annotated[ProductService, Depends(get_product_service)],
+) -> Product:
+    try:
+        return service.create(payload)
+    except DomainError as exc:
+        raise to_http(exc) from exc
 
 
-@router.patch("/{product_id}", response_model=ProductOut,
-              dependencies=[Depends(get_current_admin)])
-def update_product(product_id: int, payload: ProductUpdate, db: Session = Depends(get_db)):
-    product = db.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    data = payload.model_dump(exclude_unset=True)
-    if "category_id" in data and data["category_id"] is not None:
-        if not db.get(Category, data["category_id"]):
-            raise HTTPException(status_code=400, detail="Category not found")
-    for k, v in data.items():
-        setattr(product, k, v)
-    db.commit()
-    db.refresh(product)
-    return product
+@router.patch(
+    "/{product_id}",
+    response_model=ProductOut,
+    dependencies=[Depends(get_current_admin)],
+)
+def update_product(
+    product_id: int,
+    payload: ProductUpdate,
+    service: Annotated[ProductService, Depends(get_product_service)],
+) -> Product:
+    try:
+        return service.update(product_id, payload)
+    except DomainError as exc:
+        raise to_http(exc) from exc
 
 
-@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT,
-               dependencies=[Depends(get_current_admin)])
-def delete_product(product_id: int, db: Session = Depends(get_db)):
-    product = db.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail="Product not found")
-    db.delete(product)
-    db.commit()
-    return None
+@router.delete(
+    "/{product_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(get_current_admin)],
+)
+def delete_product(
+    product_id: int,
+    service: Annotated[ProductService, Depends(get_product_service)],
+) -> None:
+    try:
+        service.delete(product_id)
+    except DomainError as exc:
+        raise to_http(exc) from exc

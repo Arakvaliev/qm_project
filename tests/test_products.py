@@ -15,23 +15,26 @@ def test_get_product_404(client):
 
 
 def test_create_product_requires_admin(client, buyer_headers):
-    r = client.post("/products", headers=buyer_headers, json={
-        "name": "x", "price": 1.0, "stock": 1
-    })
+    r = client.post(
+        "/products", headers=buyer_headers, json={"name": "x", "price": 1.0, "stock": 1}
+    )
     assert r.status_code == 403
 
 
 def test_create_product_admin(client, admin_headers):
-    r = client.post("/products", headers=admin_headers, json={
-        "name": "Гантели", "price": 20.0, "stock": 5
-    })
+    r = client.post(
+        "/products",
+        headers=admin_headers,
+        json={"name": "Гантели", "price": 20.0, "stock": 5},
+    )
     assert r.status_code == 201
     assert r.json()["stock"] == 5
 
 
 def test_update_product(client, admin_headers, sample_product):
-    r = client.patch(f"/products/{sample_product['id']}", headers=admin_headers,
-                     json={"price": 99.9})
+    r = client.patch(
+        f"/products/{sample_product['id']}", headers=admin_headers, json={"price": 99.9}
+    )
     assert r.status_code == 200
     assert r.json()["price"] == 99.9
 
@@ -48,19 +51,28 @@ def test_categories_crud(client, admin_headers, sample_product):
     cat = r.json()
 
     # дубликат
-    assert client.post("/categories", headers=admin_headers,
-                       json={"name": "Мячи"}).status_code == 400
+    assert (
+        client.post(
+            "/categories", headers=admin_headers, json={"name": "Мячи"}
+        ).status_code
+        == 400
+    )
 
     # привязать продукт
-    upd = client.patch(f"/products/{sample_product['id']}", headers=admin_headers,
-                       json={"category_id": cat["id"]})
+    upd = client.patch(
+        f"/products/{sample_product['id']}",
+        headers=admin_headers,
+        json={"category_id": cat["id"]},
+    )
     assert upd.status_code == 200
 
     lst = client.get("/categories").json()
     assert any(c["id"] == cat["id"] for c in lst)
 
     # удалить категорию — продукт должен остаться без категории
-    assert client.delete(f"/categories/{cat['id']}",
-                         headers=admin_headers).status_code == 204
+    assert (
+        client.delete(f"/categories/{cat['id']}", headers=admin_headers).status_code
+        == 204
+    )
     p = client.get(f"/products/{sample_product['id']}").json()
     assert p["category_id"] is None

@@ -2,19 +2,24 @@ from datetime import datetime, timedelta
 
 
 def _add_to_cart(client, headers, product_id, qty=1):
-    r = client.post("/cart/items", headers=headers,
-                    json={"product_id": product_id, "quantity": qty})
+    r = client.post(
+        "/cart/items", headers=headers, json={"product_id": product_id, "quantity": qty}
+    )
     assert r.status_code == 201, r.text
 
 
 def test_create_order_empty_cart(client, buyer_headers):
-    r = client.post("/orders", headers=buyer_headers, json={"address": "Москва, Ленина 1"})
+    r = client.post(
+        "/orders", headers=buyer_headers, json={"address": "Москва, Ленина 1"}
+    )
     assert r.status_code == 400
 
 
 def test_create_order_success(client, buyer_headers, sample_product):
     _add_to_cart(client, buyer_headers, sample_product["id"], 2)
-    r = client.post("/orders", headers=buyer_headers, json={"address": "Москва, Ленина 1"})
+    r = client.post(
+        "/orders", headers=buyer_headers, json={"address": "Москва, Ленина 1"}
+    )
     assert r.status_code == 201
     order = r.json()
     assert order["status"] == "draft"
@@ -32,43 +37,57 @@ def test_create_order_success(client, buyer_headers, sample_product):
 
 def test_order_not_accessible_to_other_user(client, buyer_headers, sample_product):
     _add_to_cart(client, buyer_headers, sample_product["id"], 1)
-    order = client.post("/orders", headers=buyer_headers,
-                        json={"address": "addr"}).json()
+    order = client.post(
+        "/orders", headers=buyer_headers, json={"address": "addr"}
+    ).json()
 
     # второй покупатель
-    client.post("/auth/register", json={"email": "other@test.com", "password": "secret123"})
-    t2 = client.post("/auth/login", json={"email": "other@test.com",
-                                          "password": "secret123"}).json()["access_token"]
+    client.post(
+        "/auth/register", json={"email": "other@test.com", "password": "secret123"}
+    )
+    t2 = client.post(
+        "/auth/login", json={"email": "other@test.com", "password": "secret123"}
+    ).json()["access_token"]
     r = client.get(f"/orders/{order['id']}", headers={"Authorization": f"Bearer {t2}"})
     assert r.status_code == 403
 
 
 def test_admin_confirm_order(client, buyer_headers, admin_headers, sample_product):
     _add_to_cart(client, buyer_headers, sample_product["id"], 1)
-    order = client.post("/orders", headers=buyer_headers,
-                        json={"address": "addr"}).json()
+    order = client.post(
+        "/orders", headers=buyer_headers, json={"address": "addr"}
+    ).json()
 
     delivery = (datetime.utcnow() + timedelta(days=3)).isoformat()
-    r = client.post(f"/orders/{order['id']}/confirm",
-                    headers=admin_headers, json={"delivery_date": delivery})
+    r = client.post(
+        f"/orders/{order['id']}/confirm",
+        headers=admin_headers,
+        json={"delivery_date": delivery},
+    )
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "placed"
     assert body["delivery_date"] is not None
 
     # повторное подтверждение — ошибка
-    r2 = client.post(f"/orders/{order['id']}/confirm",
-                     headers=admin_headers, json={"delivery_date": delivery})
+    r2 = client.post(
+        f"/orders/{order['id']}/confirm",
+        headers=admin_headers,
+        json={"delivery_date": delivery},
+    )
     assert r2.status_code == 400
 
 
 def test_confirm_requires_admin(client, buyer_headers, sample_product):
     _add_to_cart(client, buyer_headers, sample_product["id"], 1)
-    order = client.post("/orders", headers=buyer_headers,
-                        json={"address": "addr"}).json()
-    r = client.post(f"/orders/{order['id']}/confirm",
-                    headers=buyer_headers,
-                    json={"delivery_date": datetime.utcnow().isoformat()})
+    order = client.post(
+        "/orders", headers=buyer_headers, json={"address": "addr"}
+    ).json()
+    r = client.post(
+        f"/orders/{order['id']}/confirm",
+        headers=buyer_headers,
+        json={"delivery_date": datetime.utcnow().isoformat()},
+    )
     assert r.status_code == 403
 
 

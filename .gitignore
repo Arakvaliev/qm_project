@@ -7,9 +7,11 @@ env/
 .env
 .pytest_cache/
 .coverage
-htmlcov/
 *.sqlite3
 *.db
 .idea/
 .vscode/
 .DS_Store
+.mypy_cache
+pytest.ini
+.ruff_cache

@@ -1,83 +1,73 @@
-from datetime import datetime
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_admin, get_current_user
-from app.models import Order, OrderItem, OrderStatus, User
+from app.exceptions import DomainError
+from app.models import Order, User
+from app.repositories.cart import CartRepository
+from app.repositories.order import OrderRepository
+from app.routers._errors import to_http
 from app.schemas import OrderConfirm, OrderCreate, OrderOut
+from app.services.order import OrderService
 
 router = APIRouter(prefix="/orders", tags=["orders"])
 
 
-@router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
-def create_order(payload: OrderCreate, user: User = Depends(get_current_user),
-                 db: Session = Depends(get_db)):
-    cart = user.cart
-    if not cart or not cart.items:
-        raise HTTPException(status_code=400, detail="Cart is empty")
+def get_order_service(db: Annotated[Session, Depends(get_db)]) -> OrderService:
+    return OrderService(OrderRepository(db), CartRepository(db))
 
-    order = Order(user_id=user.id, address=payload.address, status=OrderStatus.draft, total=0.0)
-    total = 0.0
-    for ci in cart.items:
-        product = ci.product
-        if product.stock < ci.quantity:
-            raise HTTPException(status_code=400,
-                                detail=f"Not enough stock for {product.name}")
-        product.stock -= ci.quantity
-        unit_price = product.price
-        total += unit_price * ci.quantity
-        order.items.append(OrderItem(
-            product_id=product.id,
-            product_name=product.name,
-            unit_price=unit_price,
-            quantity=ci.quantity,
-        ))
-    order.total = round(total, 2)
-    cart.items.clear()  # очистить корзину
-    db.add(order)
-    db.commit()
-    db.refresh(order)
-    return order
+
+@router.post("", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
+def create_order(
+    payload: OrderCreate,
+    user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[OrderService, Depends(get_order_service)],
+) -> Order:
+    try:
+        return service.create(user, payload)
+    except DomainError as exc:
+        raise to_http(exc) from exc
 
 
 @router.get("", response_model=list[OrderOut])
-def my_orders(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return (db.query(Order)
-            .filter(Order.user_id == user.id)
-            .order_by(Order.id.desc())
-            .all())
+def my_orders(
+    user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[OrderService, Depends(get_order_service)],
+) -> list[Order]:
+    return service.list_for_user(user.id)
+
+
+@router.get("/admin/all", response_model=list[OrderOut])
+def all_orders(
+    _admin: Annotated[User, Depends(get_current_admin)],
+    service: Annotated[OrderService, Depends(get_order_service)],
+) -> list[Order]:
+    return service.list_all()
 
 
 @router.get("/{order_id}", response_model=OrderOut)
-def get_order(order_id: int, user: User = Depends(get_current_user),
-              db: Session = Depends(get_db)):
-    order = db.get(Order, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    if order.user_id != user.id:
-        raise HTTPException(status_code=403, detail="Access denied")
-    return order
-
-
-# ---------- Admin endpoints ----------
-@router.get("/admin/all", response_model=list[OrderOut])
-def all_orders(_: User = Depends(get_current_admin), db: Session = Depends(get_db)):
-    return db.query(Order).order_by(Order.id.desc()).all()
+def get_order(
+    order_id: int,
+    user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[OrderService, Depends(get_order_service)],
+) -> Order:
+    try:
+        return service.get_for_user(user.id, order_id)
+    except DomainError as exc:
+        raise to_http(exc) from exc
 
 
 @router.post("/{order_id}/confirm", response_model=OrderOut)
-def confirm_order(order_id: int, payload: OrderConfirm,
-                  _: User = Depends(get_current_admin),
-                  db: Session = Depends(get_db)):
-    order = db.get(Order, order_id)
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    if order.status != OrderStatus.draft:
-        raise HTTPException(status_code=400, detail="Order already confirmed")
-    order.status = OrderStatus.placed
-    order.delivery_date = payload.delivery_date
-    db.commit()
-    db.refresh(order)
-    return order
+def confirm_order(
+    order_id: int,
+    payload: OrderConfirm,
+    _admin: Annotated[User, Depends(get_current_admin)],
+    service: Annotated[OrderService, Depends(get_order_service)],
+) -> Order:
+    try:
+        return service.confirm(order_id, payload.delivery_date)
+    except DomainError as exc:
+        raise to_http(exc) from exc

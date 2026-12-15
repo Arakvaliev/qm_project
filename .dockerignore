@@ -9,3 +9,14 @@ venv
 .pytest_cache
 tests
 *.md
+img
+htmlcov
+.mypy_cache
+.pytest_cache
+.coverage
+pytest.ini
+.ruff_cache
+.github
+.pre-commit-config.yaml
+.pyproject.toml
+.requirements-dev.txt

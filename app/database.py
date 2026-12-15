@@ -1,10 +1,12 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, DeclarativeBase
+from collections.abc import Generator
+
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
 
 
-def _make_engine(url: str):
+def _make_engine(url: str) -> Engine:
     connect_args = {}
     if url.startswith("sqlite"):
         connect_args = {"check_same_thread": False}
@@ -19,7 +21,7 @@ class Base(DeclarativeBase):
     pass
 
 
-def get_db():
+def get_db() -> Generator[Session]:
     db = SessionLocal()
     try:
         yield db
@@ -28,6 +30,7 @@ def get_db():
 
 
 def init_db() -> None:
-    # импорт моделей, чтобы SQLAlchemy о них знал перед create_all
-    from app import models  # noqa: F401
+    # импорт моделей, чтобы не возник циклический импорт
+    from app import models  # noqa: F401, PLC0415
+
     Base.metadata.create_all(bind=engine)
