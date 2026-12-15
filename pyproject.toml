@@ -41,3 +41,7 @@ fail_under = 70
 [tool.bandit]
 exclude_dirs = ["tests", "venv"]
 skips = ["B101"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+exclude = ["img_ref*", "tests*"]
