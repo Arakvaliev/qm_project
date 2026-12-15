@@ -31,6 +31,6 @@ def get_db() -> Generator[Session]:
 
 def init_db() -> None:
     # импорт моделей, чтобы не возник циклический импорт
-    from app import models  # noqa: F401
+    from app import models  # noqa: F401, PLC0415
 
     Base.metadata.create_all(bind=engine)

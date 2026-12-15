@@ -8,7 +8,7 @@ src = ["app"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "PL", "ASYNC", "S", "UP", "C4", "SIM", "RET", "RUF"]
-ignore = ["E501"]
+ignore = ["E501", "RUF100"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "PLR2004"]
